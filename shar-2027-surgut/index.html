@@ -1387,6 +1387,31 @@ module.exports = QRCode;
 };
 return require('./index')})();
 const $=s=>document.getElementById(s),ball=$('ball'),button=$('action'),song=$('song'),pet=$('pet'),save=$('save'),words=$('words'),journal=$('journal'),reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
+// Aggregate counts only on the two hosted game pages. No user ID or prediction text.
+const countGlobe=(()=>{
+ const off=()=>{};
+ try{
+  if(location.origin!=='https://ckroco.github.io'||navigator.globalPrivacyControl||navigator.doNotTrack==='1'||typeof fetch!=='function')return off;
+  const versions={'/mesto-resheniy-game/shar-2027/':'msk','/mesto-resheniy-game/shar-2027-surgut/':'surgut'};
+  const version=versions[location.pathname.replace(/index\.html$/,'')];
+  if(!version)return off;
+  const city=(location.hash==='#check-stats'?'qa-':'')+version;
+  const key='globe-2027-seen-'+city;
+  function log(event){
+   try{
+    fetch('https://shar-2027-counts.autumnpika32.chatgpt.site/pulse',{method:'POST',credentials:'omit',referrerPolicy:'strict-origin',keepalive:true,cache:'no-store',redirect:'error',body:city+':'+event})
+      .then(r=>{if(r.status===204&&event==='first')localStorage.setItem(key,'1')}).catch(off);
+   }catch{}
+  }
+  let opening='open';
+  try{if(!localStorage.getItem(key))opening='first'}catch{}
+  if(document.prerendering)document.addEventListener('prerenderingchange',()=>log(opening),{once:true});
+  else log(opening);
+  document.getElementById('qrDownload')?.addEventListener('click',()=>log('qrSave'));
+  document.getElementById('copyField')?.addEventListener('copy',()=>log('copy'));
+  return log;
+ }catch{return off}
+})();
 const snapshot=document.documentElement.cloneNode(true);snapshot.querySelectorAll('meta[property="og:url"],script[src],iframe').forEach(e=>e.remove());snapshot.querySelector('meta[property="og:image"]').content="preview.jpg";const original="<!doctype html>"+snapshot.outerHTML;
 const allSounds=[song,$('rustle'),$('glisten')];
 let muted=false,busy=false,current='',start=-1e4,timer,tone=0,category=-1,caption='',special=false,latest=null;
@@ -1445,7 +1470,7 @@ function draw(kind='normal'){
  button.textContent='Снег кружится…';save.hidden=$('share').hidden=true;
  for(let b of document.querySelectorAll('main button,#day'))b.disabled=true;
  whisper(v.g);
- setTimeout(()=>{display(v.day===undefined?v:today());busy=false;for(let b of document.querySelectorAll('main button,#day'))b.disabled=false},reduced?30:1700)
+ setTimeout(()=>{display(v.day===undefined?v:today());countGlobe(latest.g?'gold':'prediction');busy=false;for(let b of document.querySelectorAll('main button,#day'))b.disabled=false},reduced?30:1700)
 }
 function refreshDay(){
  if(!busy && latest?.day!==undefined){let v=today();if(latest.day!==v.day){category=v.c;display(v)}}
@@ -1471,13 +1496,13 @@ button.onclick=()=>draw();ball.onclick=()=>draw();pet.onclick=()=>draw('pet');$(
 $('back').onclick=reset;
 function download(url,name){let link=document.createElement('a');link.download=name;link.href=url;document.body.append(link);link.click();link.remove()}
 function gameFile(){return new File([original],"Shar-2027-Surgut.html",{type:"text/html"})}
-function getGame(){let url=URL.createObjectURL(gameFile());download(url,'Shar-2027-Surgut.html');setTimeout(()=>URL.revokeObjectURL(url),20000)}
+function getGame(){countGlobe('download');let url=URL.createObjectURL(gameFile());download(url,'Shar-2027-Surgut.html');setTimeout(()=>URL.revokeObjectURL(url),20000)}
 const localOnly=location.protocol==='file:'||/^(localhost$|127\.|0\.0\.0\.0$)/.test(location.hostname)||!location.hostname;
 const link=localOnly?'':location.href.split(/[?#]/)[0];
-$('share').onclick=async()=>{
+$('share').onclick=async()=>{countGlobe('shareTap');
  refreshDay();let text='Шар предсказаний • 2027\n'+caption+'\n'+current+(link?'\n'+link:'');
- if(navigator.share){try{await navigator.share({text});return}catch(e){if(e.name==='AbortError')return}}
- try{await navigator.clipboard.writeText(text);info('Предсказание скопировано')}catch{
+ if(navigator.share){try{await navigator.share({text});countGlobe('share');return}catch(e){if(e.name==='AbortError')return}}
+ try{await navigator.clipboard.writeText(text);countGlobe('copy');info('Предсказание скопировано')}catch{
  journal.classList.remove('withCode','noCode');$('transfer').hidden=true;$('manual').hidden=false;$('copyField').value=text;journal.showModal();$('copyField').select()
  }
 };
@@ -1494,9 +1519,9 @@ $('file').onclick=()=>{
  $('fileOptions').open=!hasQR;
  $('qrHint').textContent=/^(192\.168\.|10\.|172\.(1[6-9]|2[0-9]|3[01])\.)/.test(location.hostname)?'Подключись к тому же Wi-Fi и наведи камеру на код':'Наведи камеру на QR-код';
  journal.showModal();
- journal.scrollTop=0
+ journal.scrollTop=0;countGlobe('transfer')
 };
-$('send').onclick=async()=>{try{await navigator.share({files:[gameFile()]})}catch(e){if(e.name!=='AbortError')getGame()}};
+$('send').onclick=async()=>{try{await navigator.share({files:[gameFile()]});countGlobe('file')}catch(e){if(e.name!=='AbortError')getGame()}};
 $('get').onclick=getGame;journal.querySelector('.close').onclick=()=>journal.close();journal.onclick=e=>{if(e.target===journal)journal.close()};
 save.onclick=async()=>{refreshDay();let text=current,label=caption;await document.fonts.ready;let cn=document.createElement('canvas');cn.width=1080;cn.height=1440;let g=cn.getContext('2d');g.fillStyle='#020819';g.fillRect(0,0,1080,1440);let image=ball.querySelector('img');await image.decode();g.drawImage(image,125,24,830,830);g.strokeStyle='#d5b97b';g.lineWidth=2;g.strokeRect(35,35,1010,1370);g.fillStyle='#f9d48b';g.textAlign='center';g.font='46px Night';g.fillText(label.startsWith('На ')?label:label+'  ·  2027',540,915);g.font='46px Night';let lines=[''];for(let w of text.split(' ')){let l=(lines.at(-1)+' '+w).trim();if(g.measureText(l).width>876)lines.push(w);else lines[lines.length-1]=l}g.fillStyle='#fff3d6';lines.forEach((s,i)=>g.fillText(s,540,1160+(i-(lines.length-1)/2)*62));let a=document.createElement('a');a.download='2027-'+Date.now()+'.png';a.href=cn.toDataURL();document.body.append(a);a.click();a.remove()};
 const sky=$('sky'),inside=$('inside'),S=sky.getContext('2d'),I=inside.getContext('2d'),rnd=Math.random;
